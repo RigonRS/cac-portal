@@ -187,6 +187,31 @@ async function verifyToken(token, secret) {
   return payload;
 }
 
+// ---- RATE LIMIT (anti força-bruta no login) ----
+// Usa um KV namespace chamado RATE_LIMIT (binding no Cloudflare). Se não estiver
+// configurado, as funções não bloqueiam nada (degradam com segurança) — porém, para
+// a proteção funcionar de verdade, crie o KV e vincule-o como RATE_LIMIT.
+const RL_JANELA_SEG   = 15 * 60; // 15 minutos
+const RL_MAX_POR_IP   = 12;      // tentativas erradas por IP na janela
+const RL_MAX_POR_CPF  = 8;       // tentativas erradas por CPF na janela
+
+async function rlContagem(env, chave) {
+  if (!env.RATE_LIMIT) return 0;
+  try { const v = await env.RATE_LIMIT.get(`rl:${chave}`); return v ? parseInt(v, 10) : 0; }
+  catch { return 0; }
+}
+async function rlIncrementar(env, chave) {
+  if (!env.RATE_LIMIT) return;
+  try {
+    const atual = await rlContagem(env, chave);
+    await env.RATE_LIMIT.put(`rl:${chave}`, String(atual + 1), { expirationTtl: RL_JANELA_SEG });
+  } catch {}
+}
+async function rlLimpar(env, chaves) {
+  if (!env.RATE_LIMIT) return;
+  for (const c of chaves) { try { await env.RATE_LIMIT.delete(`rl:${c}`); } catch {} }
+}
+
 // ---- ENDPOINT: POST /auth ----
 async function handleAuth(request, env, cors) {
   let body;
@@ -195,20 +220,37 @@ async function handleAuth(request, env, cors) {
   const { cpf, dataNascimento } = body;
   if (!cpf || !dataNascimento) return jsonResp({ error: 'CPF e data de nascimento são obrigatórios' }, 400, cors);
 
+  const ip = request.headers.get('CF-Connecting-IP') || 'sem-ip';
+  const cpfNorm = cpf.replace(/\D/g, '');
+  const chaveIp  = `ip:${ip}`;
+  const chaveCpf = `cpf:${cpfNorm}`;
+
+  // Se já passou do limite de tentativas erradas, bloqueia por um tempo
+  const [nIp, nCpf] = await Promise.all([rlContagem(env, chaveIp), rlContagem(env, chaveCpf)]);
+  if (nIp >= RL_MAX_POR_IP || nCpf >= RL_MAX_POR_CPF) {
+    return jsonResp({ error: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.' }, 429, cors);
+  }
+
   try {
     const msToken = await getMsToken(env);
     const clientes = await readJson(msToken, env.ONEDRIVE_UPN, `${DATA_FOLDER}/clientes.json`);
     if (!clientes) return jsonResp({ error: 'Serviço indisponível' }, 503, cors);
 
     // Normaliza o CPF para comparação (remove pontos e traço)
-    const cpfNorm = cpf.replace(/\D/g, '');
     const cliente = clientes.find(c => {
       const cCpf = (c.CPF || '').replace(/\D/g, '');
       const cData = (c.DataNascimento || '').split('T')[0];
       return cCpf === cpfNorm && cData === dataNascimento;
     });
 
-    if (!cliente) return jsonResp({ error: 'Dados não conferem. Verifique o CPF e a data de nascimento.' }, 401, cors);
+    if (!cliente) {
+      // Conta a tentativa errada (por IP e por CPF)
+      await Promise.all([rlIncrementar(env, chaveIp), rlIncrementar(env, chaveCpf)]);
+      return jsonResp({ error: 'Dados não conferem. Verifique o CPF e a data de nascimento.' }, 401, cors);
+    }
+
+    // Login correto: zera os contadores desse IP e CPF
+    await rlLimpar(env, [chaveIp, chaveCpf]);
 
     // Bloqueio de acesso (cliente inativado ou portal bloqueado manualmente)
     const ate = cliente.PortalBloqueadoAte;
@@ -501,93 +543,6 @@ async function handleLogDownload(request, env, cors) {
   }
 }
 
-// ---- ENDPOINT: GET /debug-processos?token=xxx ----
-async function handleDebugProcessos(request, env, cors) {
-  const url = new URL(request.url);
-  const token = url.searchParams.get('token');
-  if (!token) return jsonResp({ error: 'Token não fornecido' }, 401, cors);
-
-  let payload;
-  try { payload = await verifyToken(token, env.WORKER_SECRET); }
-  catch (e) { return jsonResp({ error: e.message }, 401, cors); }
-
-  try {
-    const msToken = await getMsToken(env);
-    const processos = await readJson(msToken, env.ONEDRIVE_UPN, `${DATA_FOLDER}/processos.json`);
-
-    const result = (processos || [])
-      .filter(p => String(p.ClienteId) === payload.sub && STATUS_VISIVEIS.includes(p.Status))
-      .map(p => {
-        let dadosEsp = {};
-        try { dadosEsp = p.DadosEspecificosJSON ? JSON.parse(p.DadosEspecificosJSON) : {}; } catch(e) { dadosEsp = { _parseError: e.message, _raw: p.DadosEspecificosJSON }; }
-        return { tipo: p.TipoProcesso, status: p.Status, dadosEsp };
-      });
-
-    return jsonResp({ processos: result }, 200, cors);
-  } catch (e) {
-    return jsonResp({ error: e.message }, 500, cors);
-  }
-}
-
-// ---- ENDPOINT: GET /debug (diagnóstico — remover após testes) ----
-async function handleDebug(request, env, cors) {
-  try {
-    const msToken = await getMsToken(env);
-    const upn = env.ONEDRIVE_UPN;
-    const docsUpn = env.DOCS_UPN || env.ONEDRIVE_UPN;
-
-    const listAt = async (targetUpn, path) => {
-      const encoded = path.split('/').map(p => encodeURIComponent(p)).join('/');
-      const url = `${GRAPH}/users/${encodeURIComponent(targetUpn)}/drive/root:/${encoded}:/children?$select=name,folder,file&$top=20`;
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${msToken}` } });
-      if (res.status === 404) return { status: 404, items: [] };
-      if (!res.ok) return { status: res.status, error: await res.text() };
-      const data = await res.json();
-      return { status: 200, items: (data.value || []).map(i => ({ name: i.name, type: i.folder ? 'pasta' : 'arquivo' })) };
-    };
-
-    const rootOf = async (targetUpn) => {
-      const url = `${GRAPH}/users/${encodeURIComponent(targetUpn)}/drive/root/children?$select=name,folder&$top=20`;
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${msToken}` } });
-      if (!res.ok) return { status: res.status, error: await res.text() };
-      const data = await res.json();
-      return { status: 200, items: (data.value || []).map(i => ({ name: i.name, type: i.folder ? 'pasta' : 'arquivo' })) };
-    };
-
-    const siteId = await getDocsSiteId(msToken);
-
-    const listSite = async (folderPath) => {
-      const encoded = folderPath.split('/').map(p => encodeURIComponent(p)).join('/');
-      const url = `${GRAPH}/sites/${siteId}/drive/root:/${encoded}:/children?$select=name,folder,file&$top=20`;
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${msToken}` } });
-      if (res.status === 404) return { status: 404, items: [] };
-      if (!res.ok) return { status: res.status, error: await res.text() };
-      const data = await res.json();
-      return { status: 200, items: (data.value || []).map(i => ({ name: i.name, type: i.folder ? 'pasta' : 'arquivo' })) };
-    };
-
-    const siteRootRes = await fetch(`${GRAPH}/sites/${siteId}/drive/root/children?$select=name,folder,file&$top=20`, { headers: { Authorization: `Bearer ${msToken}` } });
-    const siteRoot = siteRootRes.ok ? { status: 200, items: (await siteRootRes.json()).value?.map(i => ({ name: i.name, type: i.folder ? 'pasta' : 'arquivo' })) } : { status: siteRootRes.status, error: await siteRootRes.text() };
-
-    const [r1, r2, r3] = await Promise.all([
-      listSite('PRISCILA, ANDRIELI E MATHEUS'),
-      listSite('PRISCILA, ANDRIELI E MATHEUS/CR\'S'),
-      listSite('PRISCILA, ANDRIELI E MATHEUS/CR\'S/Matheus Silva Rigon/DOCUMENTOS PORTAL'),
-    ]);
-
-    return jsonResp({
-      dados_upn: upn,
-      docs_site: DOCS_SITE,
-      'raiz_site': siteRoot,
-      'PRISCILA, ANDRIELI E MATHEUS': r1,
-      'CR\'S': r2,
-      'DOCUMENTOS PORTAL': r3,
-    }, 200, cors);
-  } catch (e) {
-    return jsonResp({ error: e.message }, 500, cors);
-  }
-}
-
 // ---- ROTEADOR PRINCIPAL ----
 export default {
   async fetch(request, env) {
@@ -604,8 +559,6 @@ export default {
     if (pathname === '/files'        && request.method === 'GET')  return handleFiles(request, env, cors);
     if (pathname === '/download'     && request.method === 'GET')  return handleDownload(request, env, cors);
     if (pathname === '/log-download' && request.method === 'POST') return handleLogDownload(request, env, cors);
-    if (pathname === '/debug'           && request.method === 'GET') return handleDebug(request, env, cors);
-    if (pathname === '/debug-processos' && request.method === 'GET') return handleDebugProcessos(request, env, cors);
 
     return jsonResp({ error: 'Rota não encontrada' }, 404, cors);
   },
