@@ -329,7 +329,8 @@ async function handleDados(request, env, cors) {
 
     // Validades de documentos (CRAF, Guia de Tráfego) com info de arma/local
     (documentos || [])
-      .filter(d => String(d.ClienteId) === payload.sub && d.DataValidade)
+      .filter(d => String(d.ClienteId) === payload.sub && d.DataValidade
+        && !(d.TipoDocumento === 'Guia de Tráfego' && d.Desconsiderada === 'sim'))
       .forEach(d => {
         const extra = {};
         if (d.TipoDocumento === 'CRAF' || d.TipoDocumento === 'Guia de Tráfego') {
