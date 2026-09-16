@@ -18,6 +18,8 @@ const DOCS_SITE   = 'simonebpegoraro.sharepoint.com:/sites/SimonePegoraro';
 const DOCS_PATH   = 'PRISCILA, ANDRIELI E MATHEUS/CR\'S';
 const TOKEN_TTL   = 60 * 60 * 1000; // 1 hora em ms
 const STATUS_VISIVEIS = ['Aguardando Documentos', 'Aguardando Pagamento GRU', 'Pronto para Análise', 'Em Análise', 'Aguardando Assinatura', 'Aguardando Protocolo (email)'];
+// Aviso padrão exibido no topo do Portal enquanto o escritório não configurar os avisos no Gestão.
+const AVISO_PORTAL_PADRAO = { texto: 'AVISO: Confira seus endereços nos Dados Cadastrais e mantenha seu registro regular', cor: '#7c2d12', fundo: '#fef3c7', negrito: true, italico: false, tamanho: 14, alinhamento: 'center' };
 
 // ---- CORS ----
 function corsHeaders(env, request) {
@@ -299,13 +301,17 @@ async function handleDados(request, env, cors) {
 
   try {
     const msToken = await getMsToken(env);
-    const [clientes, processos, documentos, armas, infoPortal] = await Promise.all([
+    const [clientes, processos, documentos, armas, infoPortal, avisosRaw] = await Promise.all([
       readJson(msToken, env.ONEDRIVE_UPN, `${DATA_FOLDER}/clientes.json`),
       readJson(msToken, env.ONEDRIVE_UPN, `${DATA_FOLDER}/processos.json`),
       readJson(msToken, env.ONEDRIVE_UPN, `${DATA_FOLDER}/documentos.json`),
       readJson(msToken, env.ONEDRIVE_UPN, `${DATA_FOLDER}/armas.json`),
       readJson(msToken, env.ONEDRIVE_UPN, `${DATA_FOLDER}/informacoes_portal.json`),
+      readJson(msToken, env.ONEDRIVE_UPN, `${DATA_FOLDER}/avisos_portal.json`),
     ]);
+    // avisos_portal.json ausente (null) → mostra o aviso padrão; se já existe (mesmo vazio), respeita o que o escritório configurou.
+    const avisos = (avisosRaw === null) ? [AVISO_PORTAL_PADRAO]
+      : (Array.isArray(avisosRaw) ? avisosRaw.filter(a => a && a.texto) : []);
 
     const cliente = (clientes || []).find(c => String(c.id) === payload.sub) || {};
 
@@ -444,7 +450,7 @@ async function handleDados(request, env, cors) {
       endereco2:     montarEndereco('2'),
     };
 
-    return jsonResp({ validades, processos: processosAtivos, armas: acervoArmas, categorias, informacoes, dadosCadastrais }, 200, cors);
+    return jsonResp({ validades, processos: processosAtivos, armas: acervoArmas, categorias, informacoes, dadosCadastrais, avisos }, 200, cors);
   } catch (e) {
     return jsonResp({ error: e.message }, 500, cors);
   }

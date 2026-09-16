@@ -126,6 +126,26 @@ const SECOES = {
   informacoes:{ titulo: 'Informações importantes', icone: ICONS.informacoes, render: renderInformacoes },
 };
 
+// ---- AVISOS (banner no topo, configurável no Gestão) ----
+function corSeguraAviso(v, fallback) {
+  return /^#[0-9a-fA-F]{3,8}$/.test(String(v || '')) ? v : fallback;
+}
+function renderAvisosPortal() {
+  const box = document.getElementById('portal-avisos');
+  if (!box) return;
+  const avisos = (PORTAL_DADOS && Array.isArray(PORTAL_DADOS.avisos)) ? PORTAL_DADOS.avisos : [];
+  if (!avisos.length) { box.innerHTML = ''; return; }
+  box.innerHTML = avisos.map(a => {
+    const cor   = corSeguraAviso(a.cor, '#7c2d12');
+    const fundo = corSeguraAviso(a.fundo, '#fef3c7');
+    const peso  = a.negrito ? '700' : '400';
+    const est   = a.italico ? 'italic' : 'normal';
+    const tam   = Math.min(28, Math.max(10, Number(a.tamanho) || 14));
+    const alin  = ['left', 'center', 'right'].includes(a.alinhamento) ? a.alinhamento : 'center';
+    return `<div style="background:${fundo};color:${cor};font-weight:${peso};font-style:${est};font-size:${tam}px;text-align:${alin};padding:12px 16px;border-radius:10px;margin-bottom:10px;line-height:1.4">${esc(a.texto || '')}</div>`;
+  }).join('');
+}
+
 function renderMenu() {
   const el = document.getElementById('portal-menu');
   const d = PORTAL_DADOS || {};
@@ -487,6 +507,7 @@ async function carregarPortal() {
       PORTAL_FILES = [];
     }
 
+    renderAvisosPortal();
     renderMenu();
   } catch (err) {
     document.getElementById('portal-menu').innerHTML =
