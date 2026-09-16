@@ -1,0 +1,24 @@
+# ============================================================
+# CAC PORTAL — configuração de deploy do Cloudflare Worker
+# Usado pelo deploy automático (Workers Builds conectado ao GitHub):
+# cada push nesta branch reconstrói e publica o Worker.
+# ============================================================
+name = "cac-portal"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+# KV do rate limit (anti força-bruta no /auth). O ID aponta para o namespace
+# criado na Cloudflare — não apagar/alterar sem trocar aqui também.
+[[kv_namespaces]]
+binding = "RATE_LIMIT"
+id = "2dce1153590b416b9ea36be0c47e3c03"
+
+# Variáveis PÚBLICAS (não são segredos — são identificadores/URLs).
+# Os SEGREDOS (AZURE_CLIENT_SECRET e WORKER_SECRET) NÃO ficam aqui:
+# permanecem guardados na Cloudflare (Settings → Variables and Secrets → Secrets)
+# e são preservados a cada deploy.
+[vars]
+AZURE_TENANT_ID = "be520b86-b5ad-44dd-acd2-b6a56d438ca5"
+AZURE_CLIENT_ID = "b9e4b955-b4e0-498c-b1c1-e996cc91dcf0"
+ONEDRIVE_UPN = "matheus@simonebpegoraro.onmicrosoft.com"
+PORTAL_ORIGIN = "https://rigonrs.github.io"
