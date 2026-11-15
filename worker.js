@@ -327,7 +327,11 @@ async function handleDados(request, env, cors) {
     addValidade('CR', cliente.DataValidadeCR);
     addValidade('CTF', cliente.DataValidadeCTF);
     addValidade('Avaliação Psicológica', cliente.ValidadeAvaliPsi);
-    addValidade('Teste de Tiro', cliente.ValidadeTesteTiro);
+    // Até 4 testes de tiro: ValidadeTesteTiro/TipoTesteTiro, ...2, ...3, ...4
+    ['', '2', '3', '4'].forEach(s => {
+      const tipo = cliente['TipoTesteTiro' + s];
+      addValidade('Teste de Tiro' + (tipo ? ` — ${tipo}` : ''), cliente['ValidadeTesteTiro' + s]);
+    });
 
     // Índice de armas para lookup sem número de série
     const armasMap = {};
