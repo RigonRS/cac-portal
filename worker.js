@@ -9,7 +9,7 @@
 //   ONEDRIVE_UPN      — matheus@simonebpegoraro.onmicrosoft.com  (dados JSON)
 //   DOCS_UPN          — email da Simone (OneDrive onde está PRISCILA E MATHEUS)
 //   WORKER_SECRET     — string longa aleatória (64+ chars)
-//   PORTAL_ORIGIN     — https://rigonrs.github.io
+//   PORTAL_ORIGIN     — https://portal.prbelico.com.br,https://rigonrs.github.io (lista separada por vírgula)
 // ============================================================
 
 const GRAPH = 'https://graph.microsoft.com/v1.0';
@@ -24,8 +24,9 @@ const AVISO_PORTAL_PADRAO = { texto: 'AVISO: Confira seus endereços nos Dados C
 // ---- CORS ----
 function corsHeaders(env, request) {
   const origin = request.headers.get('Origin') || '';
-  const allowed = env.PORTAL_ORIGIN || '';
-  const allow = (allowed && origin.startsWith(allowed)) ? origin : allowed;
+  // PORTAL_ORIGIN aceita vários endereços separados por vírgula
+  const allowed = (env.PORTAL_ORIGIN || '').split(',').map(s => s.trim().replace(/\/+$/, '')).filter(Boolean);
+  const allow = allowed.includes(origin) ? origin : (allowed[0] || '');
   return {
     'Access-Control-Allow-Origin':  allow,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',

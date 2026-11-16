@@ -21,4 +21,5 @@ id = "2dce1153590b416b9ea36be0c47e3c03"
 AZURE_TENANT_ID = "be520b86-b5ad-44dd-acd2-b6a56d438ca5"
 AZURE_CLIENT_ID = "b9e4b955-b4e0-498c-b1c1-e996cc91dcf0"
 ONEDRIVE_UPN = "matheus@simonebpegoraro.onmicrosoft.com"
-PORTAL_ORIGIN = "https://rigonrs.github.io"
+# Endereços que podem chamar o Worker (separados por vírgula). O portal fica em portal.prbelico.com.br (CNAME).
+PORTAL_ORIGIN = "https://portal.prbelico.com.br,https://rigonrs.github.io"
