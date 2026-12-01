@@ -457,32 +457,46 @@ const HAB_GRUPOS = [
   { key: 'lisa-restrito',    label: 'Arma longa de alma lisa (espingarda) de calibre restrito' },
 ];
 const HAB_METAS = {
-  I:   { treinos: 8,  comps: 0, est: 0, nac: 0, texto: '8 treinamentos' },
-  II:  { treinos: 12, comps: 4, est: 2, nac: 0, texto: '12 treinamentos e 4 competições (2 estaduais ou acima)' },
-  III: { treinos: 20, comps: 6, est: 0, nac: 2, texto: '20 treinamentos e 6 competições (2 nacionais ou internacionais)' },
+  I:   { treinos: 8,  comps: 0, est: 0, nac: 0, texto: '8 habitualidades' },
+  II:  { treinos: 12, comps: 4, est: 2, nac: 0, texto: '12 habitualidades, sendo 4 competições (2 estaduais ou acima)' },
+  III: { treinos: 20, comps: 6, est: 0, nac: 2, texto: '20 habitualidades, sendo 6 competições (2 nacionais ou internacionais)' },
 };
 const HAB_PESO = { treino: 0, clube: 1, estadual: 2, nacional: 3, internacional: 4 };
+const HAB_DATA_INICIO = '2023-12-22';
 function habIso(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
-function habPeriodos(maisAntigo) {
+// Grupo da arma do acervo (curta / longa raiada / longa lisa x permitido / restrito)
+function habGrupoArma(a) {
+  const e = semAcento(a.especie || '');
+  const tipo = /revolver|pistola/.test(e) ? 'curta' : /espingarda/.test(e) ? 'lisa' : /carabina|fuzil|rifle/.test(e) ? 'raiada' : '';
+  const g = a.grupo === 'Restrito' ? 'restrito' : (a.grupo === 'Permitido' ? 'permitido' : '');
+  return tipo && g ? `${tipo}-${g}` : '';
+}
+function habInicioGrupo(armas) {
+  const datas = armas.map(a => a.aquisicao || '');
+  if (!datas.length || datas.some(d => !d || d < HAB_DATA_INICIO)) return HAB_DATA_INICIO;
+  return datas.sort()[0];
+}
+function habPeriodos(inicio) {
+  const hoje = habIso(new Date());
   const out = [];
-  let fim = new Date(); fim.setHours(0, 0, 0, 0);
-  for (let i = 0; i < 5; i++) {
-    const ini = new Date(fim); ini.setFullYear(ini.getFullYear() - 1); ini.setDate(ini.getDate() + 1);
-    out.push({ ini: habIso(ini), fim: habIso(fim) });
-    if (!maisAntigo || habIso(ini) <= maisAntigo) break;
-    fim = new Date(ini); fim.setDate(fim.getDate() - 1);
+  let ini = new Date(inicio + 'T00:00:00');
+  for (let i = 0; i < 30; i++) {
+    const fim = new Date(ini); fim.setFullYear(fim.getFullYear() + 1);
+    out.push({ ini: habIso(ini), fim: habIso(fim), atual: habIso(ini) <= hoje && hoje < habIso(fim) });
+    if (habIso(fim) > hoje) break;
+    ini = fim;
   }
   return out;
 }
 function habResumo(regs, per) {
   const dias = {};
   regs.forEach(r => {
-    if (!r.data || r.data < per.ini || r.data > per.fim) return;
+    if (!r.data || r.data < per.ini || r.data >= per.fim) return;
     const d = dias[r.data] || (dias[r.data] = { comp: false, peso: 0 });
     if (r.tipo === 'competicao') { d.comp = true; d.peso = Math.max(d.peso, HAB_PESO[r.ambito] || 1); }
   });
   const l = Object.values(dias);
-  return { dias: l.length, treinos: l.filter(d => !d.comp).length, comps: l.filter(d => d.comp).length,
+  return { dias: l.length, comps: l.filter(d => d.comp).length,
            est: l.filter(d => d.comp && d.peso >= 2).length, nac: l.filter(d => d.comp && d.peso >= 3).length };
 }
 function toggleHabLista(i) {
@@ -495,32 +509,29 @@ function renderHabitualidades(el) {
   const regs = h.registros || [];
   const nivel = h.nivel || 'I';
   const meta = HAB_METAS[nivel] || HAB_METAS.I;
-  if (!regs.length) {
-    el.innerHTML = `<div class="empty-state">Nenhuma habitualidade registrada ainda. Envie ao escritório o comprovante de habitualidade (Anexo E) do seu clube.</div>`;
-    return;
-  }
-  const maisAntigo = regs.map(r => r.data).filter(Boolean).sort()[0];
-  const periodos = habPeriodos(maisAntigo);
-  const grupos = HAB_GRUPOS.filter(g => regs.some(r => r.grupo === g.key));
-  if (regs.some(r => !r.grupo)) grupos.push({ key: '', label: 'Outros registros (tipo de arma não identificado)' });
-  let html = `<div class="hab-intro">Nível <strong>${esc(nivel)}</strong>: em qualquer período de 12 meses é preciso ter <strong>${esc(meta.texto)}</strong> com arma de cada grupo do seu acervo. Vários registros no mesmo dia e no mesmo grupo contam como 1.</div>`;
+  const armasAti = ((PORTAL_DADOS || {}).armas || []).filter(a => a.atividade === 'Atirador');
+  // Só os grupos de armas que existem no acervo de Atirador
+  const grupos = HAB_GRUPOS.filter(g => armasAti.some(a => habGrupoArma(a) === g.key));
+  if (!grupos.length) { el.innerHTML = '<div class="empty-state">Nenhuma arma no acervo de Atirador.</div>'; return; }
+  let html = `<div class="hab-intro">Nível <strong>${esc(nivel)}</strong>: em cada período de 12 meses é preciso ter <strong>${esc(meta.texto)}</strong> com arma de cada grupo do seu acervo. Treinos e competições contam; vários registros no mesmo dia e no mesmo grupo contam como 1.</div>`;
   grupos.forEach((g, gi) => {
-    const doGrupo = regs.filter(r => (r.grupo || '') === g.key).sort((a, b) => ((b.data || '') + (b.hora || '')).localeCompare((a.data || '') + (a.hora || '')));
-    const linhas = periodos.map((per, i) => {
+    const armasGrupo = armasAti.filter(a => habGrupoArma(a) === g.key);
+    const inicio = habInicioGrupo(armasGrupo);
+    const doGrupo = regs.filter(r => r.grupo === g.key).sort((a, b) => ((b.data || '') + (b.hora || '')).localeCompare((a.data || '') + (a.hora || '')));
+    const linhas = habPeriodos(inicio).map(per => {
       const res = habResumo(doGrupo, per);
-      const ok = g.key && res.treinos >= meta.treinos && res.comps >= meta.comps && res.est >= meta.est && res.nac >= meta.nac;
-      return `<tr>
-        <td>${i === 0 ? '<strong>Últimos 12 meses</strong><br>' : ''}<span class="hab-per">${fmtDate(per.ini)} a ${fmtDate(per.fim)}</span></td>
+      const ok = res.dias >= meta.treinos && res.comps >= meta.comps && res.est >= meta.est && res.nac >= meta.nac;
+      return `<tr${per.atual ? ' class="hab-atual"' : ''}>
+        <td><span class="hab-per">${fmtDate(per.ini)} a ${fmtDate(per.fim)}</span>${per.atual ? '<br><strong>Período atual</strong>' : ''}</td>
         <td class="hab-num">${res.dias}</td>
-        <td class="hab-num">${res.treinos}</td>
         <td class="hab-num">${res.comps}</td>
-        <td>${g.key ? (ok ? '<span class="hab-ok">✔ Cumpre</span>' : '<span class="hab-falta">Não</span>') : ''}</td>
+        <td>${ok ? '<span class="hab-ok">✔ Cumpre</span>' : '<span class="hab-falta">Não</span>'}</td>
       </tr>`;
     }).join('');
     html += `<div class="hab-card">
-      <div class="hab-card-titulo">${esc(g.key ? 'Atirador — ' + g.label : g.label)}</div>
+      <div class="hab-card-titulo">${esc('Atirador — ' + g.label)}</div>
       <div class="hab-tabela-wrap"><table class="hab-tabela">
-        <thead><tr><th>Período</th><th title="Habitualidades (1 por dia)">Total</th><th>Treinos</th><th title="Competições">Comp.</th><th>Nível ${esc(nivel)}</th></tr></thead>
+        <thead><tr><th>Período</th><th title="Habitualidades (1 por dia)">Total</th><th title="Competições">Comp.</th><th>Nível ${esc(nivel)}</th></tr></thead>
         <tbody>${linhas}</tbody>
       </table></div>
       <button class="hab-btn" onclick="toggleHabLista(${gi})">Ver registros (${doGrupo.length})</button>

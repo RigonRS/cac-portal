@@ -692,3 +692,4 @@ body.login-body { background: #528EE3; }
 .hab-falta { color: #b91c1c; font-weight: 700; white-space: nowrap; }
 .hab-btn { margin-top: 10px; background: #fff; border: 1px solid #93c5fd; color: #1d4ed8; border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
 @media (max-width: 480px) { .hab-tabela th, .hab-tabela td { padding: 6px 4px; } .hab-per { font-size: 11px; } }
+.hab-atual td { background: #f0f9ff; }

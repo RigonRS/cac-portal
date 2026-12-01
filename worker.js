@@ -426,6 +426,7 @@ async function handleDados(request, env, cors) {
         serie:      a.NumeroSerie || null,
         sigma:      a.NumeroSIGMA || null,
         sinarm:     a.NumeroSINARM || null,
+        aquisicao:  a.DataAquisicao ? String(a.DataAquisicao).split('T')[0] : null,
       }));
 
     // Informações importantes (mesmas para todos os clientes; editadas no Gestão)
