@@ -302,13 +302,14 @@ async function handleDados(request, env, cors) {
 
   try {
     const msToken = await getMsToken(env);
-    const [clientes, processos, documentos, armas, infoPortal, avisosRaw] = await Promise.all([
+    const [clientes, processos, documentos, armas, infoPortal, avisosRaw, habRaw] = await Promise.all([
       readJson(msToken, env.ONEDRIVE_UPN, `${DATA_FOLDER}/clientes.json`),
       readJson(msToken, env.ONEDRIVE_UPN, `${DATA_FOLDER}/processos.json`),
       readJson(msToken, env.ONEDRIVE_UPN, `${DATA_FOLDER}/documentos.json`),
       readJson(msToken, env.ONEDRIVE_UPN, `${DATA_FOLDER}/armas.json`),
       readJson(msToken, env.ONEDRIVE_UPN, `${DATA_FOLDER}/informacoes_portal.json`),
       readJson(msToken, env.ONEDRIVE_UPN, `${DATA_FOLDER}/avisos_portal.json`),
+      readJson(msToken, env.ONEDRIVE_UPN, `${DATA_FOLDER}/habitualidades.json`),
     ]);
     // avisos_portal.json ausente (null) → mostra o aviso padrão; se já existe (mesmo vazio), respeita o que o escritório configurou.
     const avisos = (avisosRaw === null) ? [AVISO_PORTAL_PADRAO]
@@ -455,7 +456,20 @@ async function handleDados(request, env, cors) {
       endereco2:     montarEndereco('2'),
     };
 
-    return jsonResp({ validades, processos: processosAtivos, armas: acervoArmas, categorias, informacoes, dadosCadastrais, avisos }, 200, cors);
+    // Habitualidades (só atirador): registros importados no Gestão (ANEXO E dos clubes)
+    let habitualidades = null;
+    if (categorias.includes('Atirador')) {
+      const docHab = (Array.isArray(habRaw) ? habRaw : []).find(h => String(h.clienteId) === payload.sub);
+      habitualidades = {
+        nivel: cliente.NivelAtirador || 'I',
+        registros: ((docHab && docHab.registros) || []).map(r => ({
+          data: r.data || null, hora: r.hora || null, sigma: r.sigma || null, calibre: r.calibre || null,
+          evento: r.evento || null, tipo: r.tipo || 'treino', ambito: r.ambito || 'treino', grupo: r.grupo || '',
+        })),
+      };
+    }
+
+    return jsonResp({ validades, processos: processosAtivos, armas: acervoArmas, categorias, informacoes, dadosCadastrais, avisos, habitualidades }, 200, cors);
   } catch (e) {
     return jsonResp({ error: e.message }, 500, cors);
   }

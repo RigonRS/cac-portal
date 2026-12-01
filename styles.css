@@ -676,3 +676,19 @@ body.login-body { background: #528EE3; }
   .menu-card h2 { font-size: 14px; }
   .menu-card p { font-size: 12px; }
 }
+
+/* ---- Habitualidades ---- */
+.hab-intro { font-size: 14px; color: #374151; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; line-height: 1.5; }
+.hab-card { border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px; margin-bottom: 14px; background: #fff; }
+.hab-card-titulo { font-weight: 700; font-size: 15px; color: #1e3a8a; margin-bottom: 10px; }
+.hab-tabela-wrap { overflow-x: auto; }
+.hab-tabela { width: 100%; border-collapse: collapse; font-size: 13px; }
+.hab-tabela th { text-align: left; font-size: 11px; text-transform: uppercase; color: #6b7280; padding: 6px 8px; border-bottom: 1px solid #e5e7eb; white-space: nowrap; }
+.hab-tabela td { padding: 8px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+.hab-num { text-align: center; font-weight: 700; }
+.hab-per { font-size: 12px; color: #6b7280; }
+.hab-ev { font-size: 12px; color: #4b5563; }
+.hab-ok { color: #15803d; font-weight: 700; white-space: nowrap; }
+.hab-falta { color: #b91c1c; font-weight: 700; white-space: nowrap; }
+.hab-btn { margin-top: 10px; background: #fff; border: 1px solid #93c5fd; color: #1d4ed8; border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+@media (max-width: 480px) { .hab-tabela th, .hab-tabela td { padding: 6px 4px; } .hab-per { font-size: 11px; } }

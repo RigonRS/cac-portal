@@ -123,6 +123,7 @@ const SECOES = {
   validades:  { titulo: 'Validades de Documentos', icone: ICONS.validades,   render: renderValidades },
   dados:      { titulo: 'Dados Cadastrais',        icone: ICONS.dados,       render: renderDadosCadastrais },
   armas:      { titulo: 'Acervo de Armas',         icone: ICONS.armas,       render: renderArmas },
+  habitualidades: { titulo: 'Habitualidades',     icone: `<img src="${IMG}atirador.png?v=137" alt="" class="ico-img" onerror="this.style.display='none'">`, render: renderHabitualidades },
   informacoes:{ titulo: 'Informações importantes', icone: ICONS.informacoes, render: renderInformacoes },
 };
 
@@ -155,6 +156,7 @@ function renderMenu() {
     validades:   (d.validades || []).length,
     armas:       (d.armas || []).length,
     informacoes: (d.informacoes || []).length,
+    habitualidades: d.habitualidades ? d.habitualidades.registros.length : null,
   };
   const legenda = {
     documentos:  'Documentos disponíveis para baixar',
@@ -163,9 +165,10 @@ function renderMenu() {
     dados:       'CR, categorias, nível e endereços',
     armas:       'Consulte o seu acervo de armas',
     informacoes: 'Avisos e informações importantes',
+    habitualidades: 'Seus treinos e competições de tiro',
   };
   el.style.display = '';
-  el.innerHTML = Object.entries(SECOES).map(([chave, s]) => {
+  el.innerHTML = Object.entries(SECOES).filter(([chave]) => chave !== 'habitualidades' || d.habitualidades).map(([chave, s]) => {
     const n = contagem[chave];
     const badge = (n === null || n === undefined) ? '' : `<span class="menu-card-count">${n}</span>`;
     return `<div class="menu-card" onclick="abrirSecao('${chave}')">
@@ -441,6 +444,95 @@ function renderArmas(el) {
   });
 
   el.innerHTML = html || '<div class="empty-state">Nenhuma arma cadastrada.</div>';
+}
+
+// ---- HABITUALIDADES (atirador desportivo) ----
+// Mesmas regras do Gestão: janela de 12 meses; conta 1 habitualidade por dia em cada grupo de armas.
+const HAB_GRUPOS = [
+  { key: 'curta-permitido',  label: 'Armas curtas (revólver ou pistola) de calibre permitido' },
+  { key: 'curta-restrito',   label: 'Armas curtas (revólver ou pistola) de calibre restrito' },
+  { key: 'raiada-permitido', label: 'Arma longa de alma raiada (carabina/fuzil) de calibre permitido' },
+  { key: 'raiada-restrito',  label: 'Arma longa de alma raiada (carabina/fuzil) de calibre restrito' },
+  { key: 'lisa-permitido',   label: 'Arma longa de alma lisa (espingarda) de calibre permitido' },
+  { key: 'lisa-restrito',    label: 'Arma longa de alma lisa (espingarda) de calibre restrito' },
+];
+const HAB_METAS = {
+  I:   { treinos: 8,  comps: 0, est: 0, nac: 0, texto: '8 treinamentos' },
+  II:  { treinos: 12, comps: 4, est: 2, nac: 0, texto: '12 treinamentos e 4 competições (2 estaduais ou acima)' },
+  III: { treinos: 20, comps: 6, est: 0, nac: 2, texto: '20 treinamentos e 6 competições (2 nacionais ou internacionais)' },
+};
+const HAB_PESO = { treino: 0, clube: 1, estadual: 2, nacional: 3, internacional: 4 };
+function habIso(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function habPeriodos(maisAntigo) {
+  const out = [];
+  let fim = new Date(); fim.setHours(0, 0, 0, 0);
+  for (let i = 0; i < 5; i++) {
+    const ini = new Date(fim); ini.setFullYear(ini.getFullYear() - 1); ini.setDate(ini.getDate() + 1);
+    out.push({ ini: habIso(ini), fim: habIso(fim) });
+    if (!maisAntigo || habIso(ini) <= maisAntigo) break;
+    fim = new Date(ini); fim.setDate(fim.getDate() - 1);
+  }
+  return out;
+}
+function habResumo(regs, per) {
+  const dias = {};
+  regs.forEach(r => {
+    if (!r.data || r.data < per.ini || r.data > per.fim) return;
+    const d = dias[r.data] || (dias[r.data] = { comp: false, peso: 0 });
+    if (r.tipo === 'competicao') { d.comp = true; d.peso = Math.max(d.peso, HAB_PESO[r.ambito] || 1); }
+  });
+  const l = Object.values(dias);
+  return { dias: l.length, treinos: l.filter(d => !d.comp).length, comps: l.filter(d => d.comp).length,
+           est: l.filter(d => d.comp && d.peso >= 2).length, nac: l.filter(d => d.comp && d.peso >= 3).length };
+}
+function toggleHabLista(i) {
+  const el = document.getElementById('hab-lista-' + i);
+  if (el) el.style.display = el.style.display === 'none' ? '' : 'none';
+}
+function renderHabitualidades(el) {
+  const h = (PORTAL_DADOS || {}).habitualidades;
+  if (!h) { el.innerHTML = '<div class="empty-state">Disponível apenas para atiradores desportivos.</div>'; return; }
+  const regs = h.registros || [];
+  const nivel = h.nivel || 'I';
+  const meta = HAB_METAS[nivel] || HAB_METAS.I;
+  if (!regs.length) {
+    el.innerHTML = `<div class="empty-state">Nenhuma habitualidade registrada ainda. Envie ao escritório o comprovante de habitualidade (Anexo E) do seu clube.</div>`;
+    return;
+  }
+  const maisAntigo = regs.map(r => r.data).filter(Boolean).sort()[0];
+  const periodos = habPeriodos(maisAntigo);
+  const grupos = HAB_GRUPOS.filter(g => regs.some(r => r.grupo === g.key));
+  if (regs.some(r => !r.grupo)) grupos.push({ key: '', label: 'Outros registros (tipo de arma não identificado)' });
+  let html = `<div class="hab-intro">Nível <strong>${esc(nivel)}</strong>: em qualquer período de 12 meses é preciso ter <strong>${esc(meta.texto)}</strong> com arma de cada grupo do seu acervo. Vários registros no mesmo dia e no mesmo grupo contam como 1.</div>`;
+  grupos.forEach((g, gi) => {
+    const doGrupo = regs.filter(r => (r.grupo || '') === g.key).sort((a, b) => ((b.data || '') + (b.hora || '')).localeCompare((a.data || '') + (a.hora || '')));
+    const linhas = periodos.map((per, i) => {
+      const res = habResumo(doGrupo, per);
+      const ok = g.key && res.treinos >= meta.treinos && res.comps >= meta.comps && res.est >= meta.est && res.nac >= meta.nac;
+      return `<tr>
+        <td>${i === 0 ? '<strong>Últimos 12 meses</strong><br>' : ''}<span class="hab-per">${fmtDate(per.ini)} a ${fmtDate(per.fim)}</span></td>
+        <td class="hab-num">${res.dias}</td>
+        <td class="hab-num">${res.treinos}</td>
+        <td class="hab-num">${res.comps}</td>
+        <td>${g.key ? (ok ? '<span class="hab-ok">✔ Cumpre</span>' : '<span class="hab-falta">Não</span>') : ''}</td>
+      </tr>`;
+    }).join('');
+    html += `<div class="hab-card">
+      <div class="hab-card-titulo">${esc(g.key ? 'Atirador — ' + g.label : g.label)}</div>
+      <div class="hab-tabela-wrap"><table class="hab-tabela">
+        <thead><tr><th>Período</th><th title="Habitualidades (1 por dia)">Total</th><th>Treinos</th><th title="Competições">Comp.</th><th>Nível ${esc(nivel)}</th></tr></thead>
+        <tbody>${linhas}</tbody>
+      </table></div>
+      <button class="hab-btn" onclick="toggleHabLista(${gi})">Ver registros (${doGrupo.length})</button>
+      <div id="hab-lista-${gi}" style="display:none">
+        <div class="hab-tabela-wrap"><table class="hab-tabela">
+          <thead><tr><th>Data e hora</th><th>SIGMA</th><th>Calibre</th><th>Evento</th></tr></thead>
+          <tbody>${doGrupo.map(r => `<tr><td>${fmtDate(r.data)} ${esc(r.hora || '')}</td><td>${esc(r.sigma || '—')}</td><td>${esc(r.calibre || '—')}</td><td class="hab-ev">${esc(r.evento || '')}</td></tr>`).join('')}</tbody>
+        </table></div>
+      </div>
+    </div>`;
+  });
+  el.innerHTML = html;
 }
 
 // ---- INFORMAÇÕES IMPORTANTES ----
