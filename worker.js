@@ -17,7 +17,7 @@ const DATA_FOLDER = 'cac-gestao-dados';
 const DOCS_SITE   = 'simonebpegoraro.sharepoint.com:/sites/SimonePegoraro';
 const DOCS_PATH   = 'PRISCILA, ANDRIELI E MATHEUS/CR\'S';
 const TOKEN_TTL   = 60 * 60 * 1000; // 1 hora em ms
-const STATUS_VISIVEIS = ['Aguardando Documentos', 'Aguardando Pagamento GRU', 'Pronto para Análise', 'Em Análise', 'Aguardando Assinatura', 'Aguardando Protocolo (email)'];
+const STATUS_VISIVEIS = ['Aguardando Documentos', 'A Protocolar', 'Aguardando Pagamento GRU', 'Pronto para Análise', 'Em Análise', 'Em análise', 'Em Análise (Email)', 'Em Deferimento', 'Aguardando Assinatura', 'Aguardando Protocolo (email)'];
 // Aviso padrão exibido no topo do Portal enquanto o escritório não configurar os avisos no Gestão.
 const AVISO_PORTAL_PADRAO = { texto: 'AVISO: Confira seus endereços nos Dados Cadastrais e mantenha seu registro regular', cor: '#7c2d12', fundo: '#fef3c7', negrito: true, italico: false, tamanho: 14, alinhamento: 'center' };
 

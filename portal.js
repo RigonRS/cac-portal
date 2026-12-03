@@ -64,6 +64,9 @@ function statusBadge(s) {
     'Em análise':                   'badge-blue',
     'Aguardando Assinatura':        'badge-orange',
     'Aguardando Protocolo (email)': 'badge-purple',
+    'A Protocolar':                 'badge-blue',
+    'Em Análise (Email)':           'badge-blue',
+    'Em Deferimento':               'badge-green',
     'Parado':                       'badge-gray',
     'Processo Futuro':              'badge-purple',
     'Deferido':                     'badge-green',
@@ -499,6 +502,23 @@ function habResumo(regs, per) {
   return { dias: l.length, comps: l.filter(d => d.comp).length,
            est: l.filter(d => d.comp && d.peso >= 2).length, nac: l.filter(d => d.comp && d.peso >= 3).length };
 }
+// O que falta para cumprir a meta no período (ex.: "3 habitualidades · 1 competição")
+function habFaltas(res, meta) {
+  const f = [];
+  const hab = Math.max(0, meta.treinos - res.dias);
+  const comp = Math.max(0, meta.comps - res.comps);
+  const est = Math.max(0, meta.est - res.est);
+  const nac = Math.max(0, meta.nac - res.nac);
+  if (hab) f.push(`${hab} habitualidade${hab > 1 ? 's' : ''}`);
+  if (comp) f.push(`${comp} competiç${comp > 1 ? 'ões' : 'ão'}`);
+  if (est) f.push(`${est} competiç${est > 1 ? 'ões' : 'ão'} estadua${est > 1 ? 'is' : 'l'} ou acima`);
+  if (nac) f.push(`${nac} competiç${nac > 1 ? 'ões' : 'ão'} naciona${nac > 1 ? 'is' : 'l'} ou internaciona${nac > 1 ? 'is' : 'l'}`);
+  return f;
+}
+function toggleHabArmas(i) {
+  const el = document.getElementById('hab-armas-' + i);
+  if (el) el.style.display = el.style.display === 'none' ? '' : 'none';
+}
 function toggleHabLista(i) {
   const el = document.getElementById('hab-lista-' + i);
   if (el) el.style.display = el.style.display === 'none' ? '' : 'none';
@@ -521,11 +541,13 @@ function renderHabitualidades(el) {
     const linhas = habPeriodos(inicio).map(per => {
       const res = habResumo(doGrupo, per);
       const ok = res.dias >= meta.treinos && res.comps >= meta.comps && res.est >= meta.est && res.nac >= meta.nac;
+      const faltas = ok ? [] : habFaltas(res, meta);
+      const passou = !per.atual && per.fim <= habIso(new Date());
       return `<tr${per.atual ? ' class="hab-atual"' : ''}>
         <td><span class="hab-per">${fmtDate(per.ini)} a ${fmtDate(per.fim)}</span>${per.atual ? '<br><strong>Período atual</strong>' : ''}</td>
         <td class="hab-num">${res.dias}</td>
         <td class="hab-num">${res.comps}</td>
-        <td>${ok ? '<span class="hab-ok">✔ Cumpre</span>' : '<span class="hab-falta">Não</span>'}</td>
+        <td>${ok ? '<span class="hab-ok">✔ Cumpre</span>' : `<span class="hab-falta">Não</span>${faltas.length ? `<div class="hab-faltam">${passou ? 'Faltaram' : 'Faltam'}: ${esc(faltas.join(' · '))}</div>` : ''}`}</td>
       </tr>`;
     }).join('');
     html += `<div class="hab-card">
@@ -534,7 +556,15 @@ function renderHabitualidades(el) {
         <thead><tr><th>Período</th><th title="Habitualidades (1 por dia)">Total</th><th title="Competições">Comp.</th><th>Nível ${esc(nivel)}</th></tr></thead>
         <tbody>${linhas}</tbody>
       </table></div>
+      <button class="hab-btn" onclick="toggleHabArmas(${gi})">Ver armas deste grupo (${armasGrupo.length})</button>
       <button class="hab-btn" onclick="toggleHabLista(${gi})">Ver registros (${doGrupo.length})</button>
+      <div id="hab-armas-${gi}" style="display:none">
+        <div class="hab-armas-txt">Faça as habitualidades com qualquer uma destas armas para cumprir este grupo:</div>
+        <div class="hab-tabela-wrap"><table class="hab-tabela">
+          <thead><tr><th>Arma</th><th>Calibre</th><th>Nº Série</th><th>SIGMA</th></tr></thead>
+          <tbody>${armasGrupo.map(a => `<tr><td><strong>${esc([a.especie, a.marca, a.modelo].filter(Boolean).join(' ') || 'Arma')}</strong>${a.aquisicao ? `<div class="hab-per">Aquisição: ${fmtDate(a.aquisicao)}</div>` : ''}</td><td>${esc(a.calibre || '—')}</td><td>${esc(a.serie || '—')}</td><td>${esc(a.sigma || '—')}</td></tr>`).join('')}</tbody>
+        </table></div>
+      </div>
       <div id="hab-lista-${gi}" style="display:none">
         <div class="hab-tabela-wrap"><table class="hab-tabela">
           <thead><tr><th>Data e hora</th><th>SIGMA</th><th>Calibre</th><th>Evento</th></tr></thead>

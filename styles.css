@@ -693,3 +693,6 @@ body.login-body { background: #528EE3; }
 .hab-btn { margin-top: 10px; background: #fff; border: 1px solid #93c5fd; color: #1d4ed8; border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
 @media (max-width: 480px) { .hab-tabela th, .hab-tabela td { padding: 6px 4px; } .hab-per { font-size: 11px; } }
 .hab-atual td { background: #f0f9ff; }
+.hab-faltam { font-size: 12px; color: #b91c1c; margin-top: 2px; line-height: 1.35; }
+.hab-btn + .hab-btn { margin-left: 6px; }
+.hab-armas-txt { font-size: 12.5px; color: #374151; margin: 10px 0 4px; }
